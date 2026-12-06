@@ -216,3 +216,37 @@ def test_validation_and_supplied_trace_context():
     assert t.record.trace_id == "a" * 32
     assert t.record.span_id == "b" * 16
     assert t.record.outcome == Outcome.CANCELLED
+
+
+def test_record_cost_splits_basis_and_counts_failed_work_once():
+    meter = AgentMeter()
+    with meter.task("memory") as task:
+        first = task.record_cost(
+            "memory.retrieval", cost="0.03", basis="measured", measurement_id="query-1",
+        )
+        assert task.record_cost(
+            "memory.retrieval", cost="0.0300", basis="measured", measurement_id="query-1",
+        ) is first
+        with pytest.raises(ValueError, match="different charge"):
+            task.record_cost(
+                "memory.storage", cost="0.03", basis="measured", measurement_id="query-1",
+            )
+        task.success()
+    record = task.record.to_dict()
+    assert record["schema_version"] == 2
+    assert record["events"][0]["basis"] == "measured"
+    assert record["events"][0]["measurement_id"] == "query-1"
+
+    with meter.task("memory") as task:
+        task.record_cost(
+            "memory.retrieval", cost="0.01", basis="estimated", measurement_id="query-2",
+        )
+        task.failure()
+
+    metrics = meter.metrics()
+    assert metrics.total_cost == metrics.cost_per_successful_task == Decimal("0.04")
+    assert metrics.recorded_cost_by_category == {"memory.retrieval": Decimal("0.04")}
+    assert metrics.measured_recorded_cost == Decimal("0.03")
+    assert metrics.estimated_recorded_cost == Decimal("0.01")
+    assert metrics.tool_cost == 0
+    assert metrics.average_tool_calls == 0

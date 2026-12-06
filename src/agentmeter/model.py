@@ -67,6 +67,12 @@ class EventKind(str, Enum):
     TOOL = "tool_call"
     RETRY = "retry"
     HUMAN = "human_intervention"
+    COST = "cost"
+
+
+class CostBasis(str, Enum):
+    MEASURED = "measured"
+    ESTIMATED = "estimated"
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,8 @@ class Event:
     input_tokens: int = 0
     output_tokens: int = 0
     duration_seconds: float | None = None
+    basis: CostBasis | None = None
+    measurement_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -104,4 +112,9 @@ class TaskRecord:
         return any(event.kind == EventKind.HUMAN for event in self.events)
 
     def to_dict(self) -> dict[str, Any]:
-        return to_dict(self)
+        data = to_dict(self)
+        for event in data["events"]:
+            if event["kind"] != EventKind.COST.value:
+                event.pop("basis")
+                event.pop("measurement_id")
+        return data

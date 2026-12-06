@@ -1,8 +1,8 @@
 """Aggregate finalized task attempts, without hiding unsuccessful work."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Iterable
-from .model import EventKind, Outcome, TaskRecord, to_dict
+from .model import CostBasis, EventKind, Outcome, TaskRecord, to_dict
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,10 @@ class Metrics:
     average_latency_seconds: float | None
     input_tokens: int
     output_tokens: int
+    recorded_cost: Decimal = Decimal(0)
+    recorded_cost_by_category: dict[str, Decimal] = field(default_factory=dict)
+    measured_recorded_cost: Decimal = Decimal(0)
+    estimated_recorded_cost: Decimal = Decimal(0)
 
     def to_dict(self):
         return to_dict(self)
@@ -55,6 +59,13 @@ def aggregate(records: Iterable[TaskRecord]) -> Metrics:
     costs = {kind: sum((e.cost for e in events if e.kind == kind), Decimal(0))
              for kind in EventKind}
     total = sum(costs.values(), Decimal(0))
+    by_category: dict[str, Decimal] = {}
+    by_basis = dict.fromkeys(CostBasis, Decimal(0))
+    for event in events:
+        if event.kind == EventKind.COST:
+            by_category[event.name] = by_category.get(event.name, Decimal(0)) + event.cost
+            if event.basis is not None:
+                by_basis[event.basis] += event.cost
     def rate(value):
         return value / n if n else None
     def calls(kind):
@@ -78,4 +89,8 @@ def aggregate(records: Iterable[TaskRecord]) -> Metrics:
         average_latency_seconds=rate(sum(r.latency_seconds for r in rows)),
         input_tokens=sum(e.input_tokens for e in events),
         output_tokens=sum(e.output_tokens for e in events),
+        recorded_cost=costs[EventKind.COST],
+        recorded_cost_by_category=by_category,
+        measured_recorded_cost=by_basis[CostBasis.MEASURED],
+        estimated_recorded_cost=by_basis[CostBasis.ESTIMATED],
     )

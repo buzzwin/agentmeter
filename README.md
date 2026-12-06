@@ -8,9 +8,15 @@ Then answer the question token dashboards miss:
 
 > How much do we spend for each task we actually complete successfully?
 
-AgentMeter 0.1 is an early, local-first open-source foundation. It has **zero runtime
+AgentMeter is an early, local-first open-source SDK. It has **zero runtime
 dependencies**, no service to deploy, no API key, and no network activity. It does
 not intercept provider calls: you supply usage and costs explicitly.
+
+**New in 0.2.0:** Record memory, verification, and other custom charges by
+category. Report measured costs separately from estimates, while counting the
+cost of failed attempts in cost per successful task.
+
+[Quick start](#quick-start) · [Memory cost example](#measure-the-cost-of-agent-memory)
 
 ## Quick start
 
@@ -123,7 +129,7 @@ with meter.task("reconcile_invoice") as task:
   successful but not autonomous. V1 treats any human intervention as escalation.
 - Retry overhead includes only additional costs not already reported on other
   events. Repeated model/tool calls must be logged separately and are charged once.
-  Total cost is `model + tool + human + retry overhead`.
+  Total cost includes model, tool, human, retry overhead, and separately recorded charges.
 - Record costs for failed provider/tool calls too, when incurred. AgentMeter cannot
   infer unreported usage. Costs are required for model, tool, and human events; pass
   explicit zero for free work. Negative costs, nonfinite values, and fractional or
@@ -135,6 +141,48 @@ No success judge, evaluation model, pricing table, or automatic token accounting
 included. Define completion criteria in the application and use billed charges or
 your own documented estimates. Keep the context open through human completion if
 that work should count; delayed outcome corrections are not supported yet.
+
+## Measure the cost of agent memory
+
+[Agent Memory OS](https://github.com/buzzwin/agent-memory-os) compares semantic
+memory, event history, and hybrid retrieval. Instrument retrieval, storage, or
+verification costs with `task.record_cost()`. Each charge has a category, an
+explicit basis of `measured` or `estimated`, and a measurement ID.
+
+```python
+with meter.task("recall_customer_preference") as task:
+    task.record_cost(
+        "memory.retrieval", cost="0.0004", basis="estimated",
+        measurement_id="retrieval-1",
+    )
+    task.success()  # Set success after the application verifies the outcome.
+```
+
+Use `metrics.recorded_cost_by_category`, `measured_recorded_cost`, and
+`estimated_recorded_cost` to inspect these charges. They contribute to total
+cost and cost per successful task while preserving model and tool call counts.
+Repeating an identical measurement ID within one attempt returns the original
+event. Reusing that ID with a changed amount, category, or basis raises an error.
+Record each expense once across the experiments you aggregate. Model and tool
+charges already attached to an event should be included through that event.
+Track shared preparation costs separately or allocate them once across attempts.
+
+Run the [memory cost example](examples/memory_costs.py) from the checkout:
+
+```sh
+python examples/memory_costs.py
+```
+
+| Strategy | Verified tasks | Total recorded cost | Cost per verified task |
+| --- | ---: | ---: | ---: |
+| Semantic | 1 of 2 | $0.006 | $0.006 |
+| Event history | 2 of 2 | $0.008 | $0.004 |
+
+The script uses synthetic amounts and outcomes. It illustrates how a strategy
+can cost more per attempt and still cost less per verified task.
+
+For the architecture and the separate research benchmark, see
+[What should an AI agent remember?](https://gunjanvi.medium.com/what-should-an-ai-agent-remember-40a4ad5b3318).
 
 ## Export and event model
 
@@ -154,7 +202,9 @@ Each JSONL line is a schema-versioned task record. `TaskRecord` contains task ID
 name, currency, trace/span IDs, Unix timestamps in nanoseconds, monotonic latency
 in seconds, outcome, and an immutable tuple of events. Each `Event` contains its
 own ID, timestamp, kind, name, decimal cost, token counts, and optional duration.
-Kinds are `model_call`, `tool_call`, `retry`, and `human_intervention`. Money
+Schema version 1 covers `model_call`, `tool_call`, `retry`, and
+`human_intervention`. Attempts with `record_cost()` use schema version 2 and add
+the `cost` event kind with `basis` and `measurement_id`. Money
 serializes as strings to preserve precision; enums serialize as strings.
 
 Record dataclasses are the trusted internal interchange model. Public recording

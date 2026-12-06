@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 from .exporters import Exporter, InMemoryExporter
 from .metrics import aggregate
-from .model import Event, EventKind, Money, Outcome, TaskRecord, count, label, money, seconds
+from .model import CostBasis, Event, EventKind, Money, Outcome, TaskRecord, count, label, money, seconds
 
 logger = logging.getLogger("agentmeter")
 
@@ -47,6 +47,7 @@ class Task:
         self._trace_id = trace_id
         self._span_id = span_id
         self._events: list[Event] = []
+        self._measurements: dict[str, Event] = {}
         self._outcome = Outcome.UNKNOWN
         self._state = "new"
         self.record: TaskRecord | None = None
@@ -93,6 +94,23 @@ class Task:
         """Marks the attempt escalated even when the recorded cost is zero."""
         return self._event(EventKind.HUMAN, name, cost, duration_seconds=duration_seconds)
 
+    def record_cost(self, category: str, *, cost: Money, basis: CostBasis | str,
+                    measurement_id: str) -> Event:
+        """Record a distinct charge. Retrying a measurement within this task is safe."""
+        self._active()
+        category, cost, basis = label(category), money(cost), CostBasis(basis)
+        measurement_id = label(measurement_id)
+        previous = self._measurements.get(measurement_id)
+        if previous is not None:
+            if (previous.name, previous.cost, previous.basis) != (category, cost, basis):
+                raise ValueError("measurement ID already records a different charge")
+            return previous
+        event = Event(uuid4().hex, time.time_ns(), EventKind.COST, category, cost,
+                      basis=basis, measurement_id=measurement_id)
+        self._measurements[measurement_id] = event
+        self._events.append(event)
+        return event
+
     def set_outcome(self, outcome: Outcome | str) -> None:
         self._active()
         self._outcome = Outcome(outcome)
@@ -114,7 +132,7 @@ class Task:
         self.record = TaskRecord(
             uuid4().hex, self._name, self._meter.currency, self._trace_id, self._span_id,
             self._started, time.time_ns(), max(0.0, time.perf_counter() - self._clock),
-            self._outcome, tuple(self._events),
+            self._outcome, tuple(self._events), schema_version=2 if self._measurements else 1,
         )
         self._state = "closed"
         try:
