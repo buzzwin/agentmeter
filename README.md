@@ -29,16 +29,16 @@ python -m pip install -e .
 python examples/customer_support.py
 ```
 
-The PyPI distribution is `agentic-meter`. It exposes the `agentmeter` Python
+The PyPI distribution is `buzzwin-agent-meter`. It exposes the `agentmeter` Python
 module. The separately maintained `agentmeter` PyPI distribution uses the same
 module name, so install these distributions in separate environments.
 
 ```sh
-python -m pip install 'agentic-meter==0.2.0'
+python -m pip install 'buzzwin-agent-meter==0.2.0'
 ```
 
 To install from GitHub, run
-`python -m pip install 'agentic-meter @ git+https://github.com/buzzwin/agentmeter.git'`.
+`python -m pip install 'buzzwin-agent-meter @ git+https://github.com/buzzwin/agentmeter.git'`.
 
 ```python
 from agentmeter import AgentMeter

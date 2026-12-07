@@ -29,7 +29,7 @@ jobs:
           from importlib.metadata import distribution
           from agentmeter import AgentMeter, __version__
 
-          package = distribution("agentic-meter")
+          package = distribution("buzzwin-agent-meter")
           assert package.version == __version__
           assert all("extra ==" in requirement for requirement in package.requires or ())
           meter = AgentMeter()
