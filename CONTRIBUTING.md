@@ -18,3 +18,11 @@ Be respectful and constructive in issues and reviews. Report suspected security
 issues privately to the repository maintainers through the host's private
 vulnerability-reporting facility if enabled; do not publish working exploits or
 sensitive data in public issues.
+
+## Publish to PyPI
+
+Register a [Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+for the `agentic-meter` distribution. Its GitHub owner is `buzzwin`, repository
+is `agentmeter`, workflow filename is `publish-pypi.yml`, and environment is
+`pypi`. Run **Publish to PyPI** from `main` after updating the version in
+`pyproject.toml` and `src/agentmeter/__init__.py`.

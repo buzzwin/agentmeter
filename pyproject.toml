@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentmeter"
+name = "agentic-meter"
 version = "0.2.0"
 description = "Measure AI by work completed, not tokens consumed."
 readme = "README.md"
@@ -13,6 +13,10 @@ license-files = ["LICENSE"]
 authors = [{name = "AgentMeter contributors"}]
 keywords = ["agents", "finops", "observability", "ai", "cost"]
 classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Topic :: System :: Monitoring"]
+
+[project.urls]
+Repository = "https://github.com/buzzwin/agentmeter"
+Issues = "https://github.com/buzzwin/agentmeter/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "build>=1"]

@@ -1,0 +1,58 @@
+name: Publish to PyPI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install '.[dev]' twine
+      - run: python -m pytest
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Smoke-test the installed wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/meter"
+          "$RUNNER_TEMP/meter/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/meter/bin/python" - <<'PY'
+          from decimal import Decimal
+          from importlib.metadata import distribution
+          from agentmeter import AgentMeter, __version__
+
+          package = distribution("agentic-meter")
+          assert package.version == __version__
+          assert all("extra ==" in requirement for requirement in package.requires or ())
+          meter = AgentMeter()
+          with meter.task("verification") as task:
+              task.record_cost("verification", cost="0.02", basis="measured", measurement_id="one")
+              task.success()
+          assert meter.metrics().cost_per_successful_task == Decimal("0.02")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pypi-distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
